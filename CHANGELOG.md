@@ -4,6 +4,27 @@ All notable changes to thirdeye are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Until 1.0, a minor
 version may change the log format, the head protocol or the command line.
 
+## v0.0.6 — 2026-12-26
+
+### Fixed
+
+- Antigravity CLI 1.6 renamed its file tools, and thirdeye no longer
+  recognized them: reads were not recorded, and edits appeared as writes
+  with no line range. Both the new and the old names are now read. An edit
+  that changes several places in one call has no line range, because
+  Antigravity no longer reports one.
+
+### Agents
+
+- Turns from Antigravity CLI show their prompt, which it sends since 1.6.
+- Verified against the current versions on Linux: Claude Code 2.1.358,
+  Codex CLI 0.180.0, OpenCode 2.6.7, pi 1.11.0, GitHub Copilot CLI 1.0.129,
+  Antigravity CLI 1.6.4 and Grok Build 1.0.116.
+
+### Project
+
+- Dependencies updated.
+
 ## v0.0.5 — 2026-11-20
 
 ### Viewer

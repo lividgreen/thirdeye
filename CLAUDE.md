@@ -212,13 +212,16 @@ copying. Its MCP server starts in the plugin's directory, so `flag` finds the
 workspace through the session's pointer.
 
 Built — **Antigravity CLI** (`agy`), verified live (`scripts/e2e-agy.sh`,
-against 1.3.2): Copilot's shape again — `--event`, a held turn — but with a
-real call id (`stepIdx`), no prompt text and **no session end**. So the hook
+against 1.6.4): Copilot's shape again — `--event`, a held turn — but with a
+real call id (`stepIdx`) and **no session end**. So the hook
 records the agent's process in the session pointer (`agent_process.rs`: the
 hook's first non-shell ancestor, with its start time against pid reuse) and
 the daemon polls it, ending the session itself when it is gone — which also
 reaps the daemon of a crashed Claude Code. `thirdeye install -a antigravity`
-merges into Antigravity's own files. Facts: `docs/antigravity-hook-payload.md`.
+merges into Antigravity's own files. 1.6 renamed its file tools and began
+sending the prompt: the adapter reads both sets of names, and takes an edit's
+line from the result's prose, the only place 1.6 puts it. Facts:
+`docs/antigravity-hook-payload.md`.
 
 Built — **Grok Build**, verified live (`scripts/e2e-grok.sh`, against
 1.0.50): its payloads name their event and carry a real call id

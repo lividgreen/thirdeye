@@ -205,13 +205,13 @@ session, at the version listed.
 
 | Agent | Verified | Installed as | Notes |
 |---|---|---|---|
-| [Claude Code](https://docs.anthropic.com/en/docs/claude-code) | 2.1.295 | a plugin: hooks, an MCP server, a skill, slash commands | the reference integration |
-| [Codex CLI](https://github.com/openai/codex) | 0.161.0 | `hooks.json`, an MCP server in `config.toml`, a skill | approve the hooks in `/hooks` after every install |
-| [OpenCode](https://opencode.ai) | 2.0.24 | a plugin | the viewer opens by itself only under `opencode --standalone` |
-| [pi](https://github.com/earendil-works/pi) | 1.1.0 | an extension | |
-| [GitHub Copilot CLI](https://github.com/github/copilot-cli) | 1.0.94 | a plugin, from a local marketplace | per user only: Copilot has no per-project plugins |
-| [Antigravity CLI](https://antigravity.google) (`agy`) | 1.3.2 | `hooks.json`, `mcp_config.json`, a skill | hooks receive no prompt text, so turns show none |
-| [Grok Build](https://docs.x.ai/build) (`grok`) | 1.0.50 | a plugin, installed by Grok | per user only; Grok asks before the first flag in a project |
+| [Claude Code](https://docs.anthropic.com/en/docs/claude-code) | 2.1.358 | a plugin: hooks, an MCP server, a skill, slash commands | the reference integration |
+| [Codex CLI](https://github.com/openai/codex) | 0.180.0 | `hooks.json`, an MCP server in `config.toml`, a skill | approve the hooks in `/hooks` after every install |
+| [OpenCode](https://opencode.ai) | 2.6.7 | a plugin | the viewer opens by itself only under `opencode --standalone` |
+| [pi](https://github.com/earendil-works/pi) | 1.11.0 | an extension | |
+| [GitHub Copilot CLI](https://github.com/github/copilot-cli) | 1.0.129 | a plugin, from a local marketplace | per user only: Copilot has no per-project plugins |
+| [Antigravity CLI](https://antigravity.google) (`agy`) | 1.6.4 | `hooks.json`, `mcp_config.json`, a skill | turns show their prompt from `agy` 1.6 on; older versions send none |
+| [Grok Build](https://docs.x.ai/build) (`grok`) | 1.0.116 | a plugin, installed by Grok | per user only; Grok asks before the first flag in a project |
 
 thirdeye records the same things from every agent: reads, edits (with line
 ranges where the agent reports them), writes, searches, files written or

@@ -3,7 +3,7 @@
 # scripts/e2e.sh and scripts/e2e-copilot.sh.
 #
 # Drives a real `agy -p` against a project wired by `thirdeye install -a
-# antigravity <project>`: hooks that name no event and no turn, a view, an edit
+# antigravity <project>`: hooks that name no turn, a view, an edit
 # with its range, a write, a shell write observed, a flag through the MCP
 # server, and — Antigravity having no session-end hook — the daemon noticing
 # agy exit and closing its kitty split by itself. Facts it relies on:
@@ -12,7 +12,8 @@
 # The install also allows mcp(thirdeye/flag) in
 # ~/.gemini/antigravity-cli/settings.json, and a project uninstall leaves it.
 #
-# Model: $THIRDEYE_AGY_MODEL, default gemini-3.8-flash-low.
+# Model: $THIRDEYE_AGY_MODEL, default gemini-helium-low (`agy models` lists
+# them; agy refuses one it has retired).
 #
 # Usage:  scripts/e2e-agy.sh [--no-kitty]
 
@@ -21,7 +22,7 @@ set -uo pipefail
 NO_KITTY=0
 [ "${1:-}" = "--no-kitty" ] && NO_KITTY=1
 
-MODEL="${THIRDEYE_AGY_MODEL:-gemini-3.8-flash-low}"
+MODEL="${THIRDEYE_AGY_MODEL:-gemini-helium-low}"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
 mkdir -p "$CACHE"
 SCRATCH="$(mktemp -d "$CACHE/thirdeye-e2e-agy-XXXXXX")"
@@ -124,14 +125,16 @@ OPEN=$(grep '"turn":"open"' "$HOOK" 2>/dev/null | grep -o '"prompt_id":"[^"]*"' 
 [ -n "$OPEN" ] && pass "turn opened by the first model call ($OPEN)" || fail "no turn-open marker"
 grep '"turn":"close"' "$HOOK" 2>/dev/null | grep -q "$OPEN" \
     && pass "the same turn closed by the agent stopping" || fail "no matching turn-close marker"
+grep '"turn":"open"' "$HOOK" 2>/dev/null | grep -q 'Do these in order' \
+    && pass "the turn carries its prompt" || fail "the turn carries no prompt"
 
 expect() { # $1 file, $2 kind, $3 how it got there
     grep "/$1\"" "$HOOK" 2>/dev/null | grep -q "\"kind\":\"$2\"" \
         && pass "$1 recorded as $2 ($3)" || fail "$1 was not recorded as $2 ($3)"
 }
-expect data.txt read  "view_file"
-expect notes.md write "write_to_file"
-expect data.txt edit  "replace_file_content"
+expect data.txt read  "read_file"
+expect notes.md write "write_file"
+expect data.txt edit  "edit_file"
 expect shell.txt write "observed across the shell call"
 grep '"kind":"read"' "$HOOK" 2>/dev/null | grep -q "$OPEN" \
     && pass "tool events joined the held turn" || fail "tool events carry no turn"

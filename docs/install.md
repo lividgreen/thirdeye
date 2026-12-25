@@ -362,9 +362,10 @@ and the skill, a link. MCP tools ask before every call unless allowed, and
 the rule can only live in `~/.gemini/antigravity-cli/settings.json`, so both
 scopes add `mcp(thirdeye/flag)` there; only `uninstall --user` removes it.
 
-Start a new `agy` session afterwards. Antigravity tells hooks neither the
-prompt nor when a session ends, so turns show no prompt text, and the viewer
-closes a few seconds after `agy` exits: the daemon watches the process.
+Start a new `agy` session afterwards. Antigravity does not tell hooks when a
+session ends, so the viewer closes a few seconds after `agy` exits: the
+daemon watches the process. Before 1.6 it did not send the prompt either, and
+turns from such a version show no prompt text.
 
 ## Skills on Windows
 

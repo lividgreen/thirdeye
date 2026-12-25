@@ -2,11 +2,14 @@
 //!
 //! Shapes are captured, not assumed — see `docs/antigravity-hook-payload.md`.
 //!
-//! Like Copilot's, Antigravity's payloads do not name their event: the hook
-//! wraps each in `{ "hook": <event>, "event": <payload> }`. They carry no
-//! turn id either, so the turn is held by the hook from the edges marked
-//! here, but they do carry a real call id, `stepIdx`. There is no prompt
-//! text and no session end; the daemon notices the agent exiting instead.
+//! Antigravity's payloads did not name their event before 1.6, so the hook
+//! wraps each in `{ "hook": <event>, "event": <payload> }`, as for Copilot.
+//! They carry no turn id, so the turn is held by the hook from the edges
+//! marked here, but they do carry a real call id, `stepIdx`. There is no
+//! session end; the daemon notices the agent exiting instead.
+//!
+//! 1.6 also renamed the file tools and their arguments. Both sets are read:
+//! nothing says which one an installed `agy` has.
 
 use std::path::{Path, PathBuf};
 
@@ -41,12 +44,13 @@ pub fn records_from_payload(raw: &str, now: Timestamp) -> Result<Payload, Adapte
                 .as_u64()
                 .unwrap_or(now.0)
                 .to_string();
-            // Antigravity hands its hooks no prompt text.
+            // Absent before 1.6, which handed its hooks no prompt text.
+            let prompt = event["lastUserInput"].as_str().unwrap_or_default();
             let mut open = TurnMarker::new(
                 now,
                 id.clone(),
                 TurnKind::Open {
-                    prompt: String::new(),
+                    prompt: prompt.to_string(),
                 },
             );
             open.session = session;
@@ -82,7 +86,10 @@ pub fn records_from_payload(raw: &str, now: Timestamp) -> Result<Payload, Adapte
                     );
                 }
                 out.observe = call.map(|call| Observe::End { call, turn: None });
-            } else if !failed && let Some((path, kind)) = translated(tool, args, cwd.as_deref()) {
+            } else if !failed
+                && let Some((path, kind)) =
+                    translated(tool, args, event["result"].as_str(), cwd.as_deref())
+            {
                 let mut e = FileEvent::new(now, AgentId::Antigravity, path, kind, Source::Hook);
                 e.session = session;
                 e.dedup_key = call;
@@ -97,15 +104,28 @@ pub fn records_from_payload(raw: &str, now: Timestamp) -> Result<Payload, Adapte
 /// Whether a call is watched across rather than read: the shell, and any
 /// tool this adapter has not seen, which may well write.
 fn bracketed(tool: &str) -> bool {
-    !matches!(tool, "view_file" | "replace_file_content" | "write_to_file")
+    !matches!(
+        tool,
+        "read_file"
+            | "edit_file"
+            | "write_file"
+            | "view_file"
+            | "replace_file_content"
+            | "write_to_file"
+    )
 }
 
-fn translated(tool: &str, args: &Value, cwd: Option<&Path>) -> Option<(PathBuf, EventKind)> {
+fn translated(
+    tool: &str,
+    args: &Value,
+    result: Option<&str>,
+    cwd: Option<&Path>,
+) -> Option<(PathBuf, EventKind)> {
     let at = |key: &str| args[key].as_str().map(|p| absolutize(Path::new(p), cwd));
     let line = |key: &str| args[key].as_u64().map(|n| n as u32);
     match tool {
-        "view_file" => {
-            let path = at("AbsolutePath")?;
+        "read_file" | "view_file" => {
+            let path = at("Path").or_else(|| at("AbsolutePath"))?;
             // The agent reading its own tool schemas before calling one —
             // `~/.gemini/antigravity-cli/mcp/<server>/<tool>.json` — is it
             // loading its tools, not reading the project.
@@ -130,9 +150,30 @@ fn translated(tool: &str, args: &Value, cwd: Option<&Path>) -> Option<(PathBuf, 
             });
             Some((at("TargetFile")?, EventKind::Edit { range }))
         }
+        "edit_file" => {
+            // The arguments name no line; the result does, for one target.
+            // An `Edits` list reports none, and is an edit without a range.
+            let range = result.and_then(edited_line).map(|start| {
+                let lines = args["Replacement"]
+                    .as_str()
+                    .map_or(1, |text| text.lines().count().max(1))
+                    as u32;
+                LineRange::new(start, start + lines)
+            });
+            Some((at("Path")?, EventKind::Edit { range }))
+        }
+        "write_file" => Some((at("Path")?, EventKind::Write)),
         "write_to_file" => Some((at("TargetFile")?, EventKind::Write)),
         _ => None,
     }
+}
+
+/// The line in `Made 1 replacement in <path> starting at line 2 (+3/-1
+/// lines).` The last mention, because the path before it can say anything.
+fn edited_line(result: &str) -> Option<u32> {
+    let (_, rest) = result.rsplit_once(" starting at line ")?;
+    let digits = rest.find(|c: char| !c.is_ascii_digit())?;
+    rest[..digits].parse().ok()
 }
 
 fn is_own_config(path: &Path) -> bool {
@@ -335,5 +376,148 @@ mod tests {
             "",
         ));
         assert_eq!(p.observe, Some(Observe::Begin { call: "30".into() }));
+    }
+
+    // agy 1.6 renamed the file tools and their arguments; the shapes above
+    // are 1.3's, and both are read.
+
+    #[test]
+    fn the_prompt_is_the_users_when_agy_sends_it() {
+        let p = translate(&envelope(
+            "PreInvocation",
+            r#","invocationNum":0,"initialNumSteps":15,"lastUserInput":"change beta""#,
+        ));
+        let [LogRecord::Turn(open)] = p.records.as_slice() else {
+            panic!("{:?}", p.records)
+        };
+        assert_eq!(
+            open.kind,
+            TurnKind::Open {
+                prompt: "change beta".into()
+            }
+        );
+    }
+
+    #[test]
+    fn a_read_file_is_a_read_and_never_logs_its_result() {
+        let p = translate(&tool(
+            "PostToolUse",
+            "read_file",
+            r#"{"Path":"/w/data.txt","StartLine":1,"EndLine":2}"#,
+            2,
+            r#","error":"","result":"Showing lines 1-2 of 3\nSECRET\nbeta""#,
+        ));
+        let e = only_file(&p);
+        assert_eq!(e.path, Path::new("/w/data.txt"));
+        assert_eq!(
+            e.kind,
+            EventKind::Read {
+                range: Some(LineRange::new(1, 3))
+            }
+        );
+        assert!(p.observe.is_none(), "a known tool is not watched");
+        assert!(!serde_json::to_string(e).unwrap().contains("SECRET"));
+    }
+
+    #[test]
+    fn a_write_file_is_a_write() {
+        let p = translate(&tool(
+            "PostToolUse",
+            "write_file",
+            r#"{"Path":"/w/notes.md","Content":"checked\n"}"#,
+            4,
+            r#","error":"","result":"Created file.""#,
+        ));
+        let e = only_file(&p);
+        assert_eq!(e.path, Path::new("/w/notes.md"));
+        assert_eq!(e.kind, EventKind::Write);
+    }
+
+    fn edit_file(args: &str, result: &str) -> Payload {
+        translate(&tool(
+            "PostToolUse",
+            "edit_file",
+            args,
+            6,
+            &format!(r#","error":"","result":"{result}""#),
+        ))
+    }
+
+    #[test]
+    fn an_edit_file_takes_its_line_from_the_result() {
+        // Its arguments name no line; only the result says where it landed.
+        let p = edit_file(
+            r#"{"Path":"/w/a.txt","Target":"two","Replacement":"SECRET\ntwo and a half\nalmost three"}"#,
+            "Made 1 replacement in /w/a.txt starting at line 2 (+3/-1 lines).",
+        );
+        let e = only_file(&p);
+        assert_eq!(
+            e.kind,
+            EventKind::Edit {
+                range: Some(LineRange::new(2, 5))
+            }
+        );
+        assert!(!serde_json::to_string(e).unwrap().contains("SECRET"));
+    }
+
+    #[test]
+    fn an_edit_file_that_only_deletes_still_points_at_a_line() {
+        let p = edit_file(
+            r#"{"Path":"/w/b.txt","Target":"alpha\n","Replacement":""}"#,
+            "Made 1 replacement in /w/b.txt starting at line 1 (+0/-1 lines).",
+        );
+        assert_eq!(
+            only_file(&p).kind,
+            EventKind::Edit {
+                range: Some(LineRange::new(1, 2))
+            }
+        );
+    }
+
+    #[test]
+    fn a_path_that_reads_like_the_result_does_not_move_the_edit() {
+        let p = edit_file(
+            r#"{"Path":"/w/starting at line 9.txt","Target":"a","Replacement":"b"}"#,
+            "Made 1 replacement in /w/starting at line 9.txt starting at line 3 (+1/-1 lines).",
+        );
+        assert_eq!(
+            only_file(&p).kind,
+            EventKind::Edit {
+                range: Some(LineRange::new(3, 4))
+            }
+        );
+    }
+
+    #[test]
+    fn an_edit_whose_result_names_no_line_is_still_an_edit() {
+        // The wording is prose and may change; the file must not vanish.
+        let p = edit_file(
+            r#"{"Path":"/w/a.txt","Target":"a","Replacement":"b"}"#,
+            "Done.",
+        );
+        assert_eq!(only_file(&p).kind, EventKind::Edit { range: None });
+    }
+
+    #[test]
+    fn several_edits_in_one_call_are_an_edit_without_a_line() {
+        let p = edit_file(
+            r#"{"Path":"/w/a.txt","Edits":[{"Target":"four","Replacement":"FOUR"},
+               {"Target":"two","Replacement":"TWO"}]}"#,
+            "Applied 2 edits (2 replacements) in /w/a.txt (+2/-2 lines).",
+        );
+        assert_eq!(only_file(&p).kind, EventKind::Edit { range: None });
+    }
+
+    #[test]
+    fn a_failed_edit_file_records_nothing() {
+        let p = translate(&tool(
+            "PostToolUse",
+            "edit_file",
+            r#"{"Path":"/w/b.txt","Target":"zzz","Replacement":"q"}"#,
+            8,
+            r#","error":"target content not found in the file","result":"""#,
+        ));
+        assert!(p.records.is_empty());
+        assert!(p.observe.is_none());
     }
 }
