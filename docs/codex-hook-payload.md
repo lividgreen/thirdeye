@@ -125,7 +125,9 @@ a 1-second default timeout (`docs/codex-hooks.md`); how long thirdeye's
 
 ## Not yet seen
 
-- An `apply_patch` payload, or any MCP tool's `PostToolUse`.
+- An `apply_patch` payload, or any MCP tool's `PostToolUse`. Codex 0.180.0 did
+  use `apply_patch` in three e2e runs on 2026-12-26, after its shell edits had
+  failed; the bracket around the call recorded the files it changed.
 - `exec_command` with `write_stdin` polling (whether one command yields one
   `PostToolUse`).
 - A resumed session's `SessionStart` (`source: "resume"`).
