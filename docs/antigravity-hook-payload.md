@@ -6,6 +6,12 @@ environment, run as `agy --dangerously-skip-permissions --model
 gemini-3.8-flash-low -p …`, then a second turn with `--conversation <id>`.
 Workspace hooks loaded in an untrusted folder.
 
+**1.6 renamed the file tools and added fields to every payload**; captured
+the same way from 1.6.4 on 2026-12-26, on `gemini-helium-low` and
+`gemini-4-hydrogen-low`, which sent the same shapes. What changed is under
+"Since 1.6" below; the rest of this page is 1.3.2's, and still held for what
+those runs exercised. The adapter reads both.
+
 ## Configuration
 
 ```json
@@ -73,6 +79,30 @@ be logged.
 Before calling an MCP tool the model `view_file`s its schema,
 `~/.gemini/antigravity-cli/mcp/<server>/<tool>.json`: the agent loading its
 own tools, not reading the project.
+
+## Since 1.6
+
+Every payload now also has `hookEventName`, `cwd` (the project),
+`rootConversationId` and **`lastUserInput`, the prompt's text** — the turn's
+own on a second turn with `--conversation`. `toolCall` has an `id`, and
+`PostToolUse` a `result` string. `stepIdx` still joins a call's two edges.
+There is still no turn id and no session end.
+
+| `name` | `args` | `result` |
+|---|---|---|
+| `read_file` | `{ "Path", "StartLine"?, "EndLine"? }`, inclusive lines | **the file's content**, after `Showing lines 1-2 of 3` |
+| `write_file` | `{ "Path", "Content", "Append"? }` | `Created file.`, also when appending |
+| `edit_file` | `{ "Path", "Target", "Replacement" }` | `Made 1 replacement in <path> starting at line 2 (+3/-1 lines).` |
+| `edit_file` | `{ "Path", "Edits": [ { "Target", "Replacement" } ] }` | `Applied 2 edits (2 replacements) in <path> (+2/-2 lines).` |
+| `run_command` | `{ "CommandLine", "WaitMsBeforeAsync", … }`, `Cwd` absent when it is the project | the exit code and the output |
+
+- **An edit's arguments no longer say where it is.** The line is only in the
+  result's prose, and only for a single target; replacing every occurrence
+  names the first. An `Edits` list names none, so its edit has no range.
+- **A failed call has a `PostToolUse`**, with the reason in `error` and an
+  empty `result`: an edit whose target is not in the file, a read of a
+  missing file.
+- `result`, `Content`, `Target` and `Replacement` must not be logged.
 
 ## Environment
 
